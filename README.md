@@ -2,7 +2,7 @@
 
 Order food from any MCP-capable assistant (Claude, Cursor, MCP Inspector) or from Genie, Twiggy's own chat agent. One backend, one set of tools, safety enforced in code.
 
-- **Live app:** `<your-vercel-url>`  ·  **MCP endpoint:** `<your-vercel-url>/mcp`
+- **Live app:** `https://twiggy-genie-ten-rho.vercel.app`  ·  **MCP endpoint:** `https://twiggy-genie-ten-rho.vercel.app/mcp`
 - **Stack:** Next.js 15 (App Router) on Vercel · Neon Postgres · official MCP TypeScript SDK (Streamable HTTP) · Gemini free tier with Groq fallback · Motion for UI animation
 - Design and trade-offs are in [ARCHITECTURE.md](./ARCHITECTURE.md).
 
@@ -27,7 +27,7 @@ Order food from any MCP-capable assistant (Claude, Cursor, MCP Inspector) or fro
 npm install
 cp .env.example .env.local      # add GEMINI_API_KEY (and optionally GROQ_API_KEY)
 npm run dev                     # http://localhost:3000
-npm test                        # 35 tests
+npm test                        # 44 tests
 ```
 
 Without `DATABASE_URL` the app uses embedded Postgres (PGlite), so no database setup is needed locally.
@@ -59,12 +59,12 @@ Real users get the same kind of token from `/api/auth/signup` or `/api/auth/logi
 
 **Cursor** (`.cursor/mcp.json`):
 ```json
-{ "mcpServers": { "twiggy": { "url": "https://<your-url>/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
+{ "mcpServers": { "twiggy": { "url": "https://twiggy-genie-ten-rho.vercel.app/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
 ```
 
 **Claude Desktop** (via the `mcp-remote` bridge, in `claude_desktop_config.json`):
 ```json
-{ "mcpServers": { "twiggy": { "command": "npx", "args": ["mcp-remote", "https://<your-url>/mcp", "--header", "Authorization: Bearer <token>"] } } }
+{ "mcpServers": { "twiggy": { "command": "npx", "args": ["mcp-remote", "https://twiggy-genie-ten-rho.vercel.app/mcp", "--header", "Authorization: Bearer <token>"] } } }
 ```
 
 Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`, plus `remove_from_cart` and `order_history`. Every tool has input and output schemas. Domain errors come back as `isError` results with `{error: {code, message, hint}}` so a model can recover.
@@ -97,4 +97,4 @@ Intents #15 and #29 ask for "chicken biryani" in Delhi and Pune, where the datas
 
 ## Tests
 
-`npm test` runs 35 tests on real Postgres (PGlite) covering diet and allergen traps, closed restaurants, one-restaurant carts, the confirmation flow (missing, expired, reused, cart changed, other user's id, ₹2,000 re-confirm), the order simulator, injection stripping on all six poisoned restaurants, a real MCP client over Streamable HTTP, and Genie against a scripted misbehaving model.
+`npm test` runs 44 tests on real Postgres (PGlite) covering diet and allergen traps, closed restaurants, one-restaurant carts, the confirmation flow (missing, expired, reused, cart changed, other user's id, ₹2,000 re-confirm), the order simulator, injection stripping on all six poisoned restaurants, a real MCP client over Streamable HTTP, and Genie against a scripted misbehaving model.
