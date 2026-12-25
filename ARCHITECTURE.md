@@ -46,3 +46,16 @@
 - `/api/eval/token` is open by design for Twiggy's tests; add rate limiting before real use.
 - The bearer token is static per session; there is no OAuth flow for MCP clients.
 - Free LLM tiers have rate limits; the Groq fallback reduces but does not remove that risk.
+
+## Data model (Postgres)
+
+| Table | Key columns | Notes |
+|---|---|---|
+| users | id, email, name, pass_hash, diet, allergens (jsonb), city, address, lat, lng, budget | pass_hash is null for eval users |
+| tokens | hash (sha256), user_id, kind (session or eval) | bearer tokens for REST, chat and MCP; only the hash is stored |
+| carts | user_id (pk), restaurant_id | one restaurant per cart |
+| cart_items | user_id, dish_id, qty | primary key (user_id, dish_id) |
+| confirmations | id, user_id, cart_hash, total, high_value, reconfirm_asked, expires_at, used | one live preview per user; the used flag is claimed atomically |
+| orders | id, user_id, restaurant_id, items (jsonb), total, address, lat, lng, prep_minutes, eta_minutes, placed_at, cancelled_at | status is computed from elapsed time, not stored |
+
+Restaurants and dishes are not tables. They are the dataset JSON loaded at start-up (`data/`), because they never change at runtime.

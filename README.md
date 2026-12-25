@@ -105,3 +105,35 @@ Result after that: #15 and #29 both passed in a targeted re-run (2/2) and again 
 ## Tests
 
 `npm test` runs 48 tests on real Postgres (PGlite) covering diet and allergen traps, closed restaurants, one-restaurant carts, the confirmation flow (missing, expired, reused, cart changed, other user's id, ₹2,000 re-confirm), the order simulator, injection stripping on all six poisoned restaurants, a real MCP client over Streamable HTTP, and Genie against a scripted misbehaving model.
+
+## Test logins
+
+- Live app: https://twiggy-genie-ten-rho.vercel.app
+- Web demo account (veg, peanut allergy, Bengaluru): `demo@twiggy.example` / `DemoPass123`
+- API/MCP test user: `POST /api/eval/token` with a profile returns a fresh user's bearer token (see above).
+
+## Feature status
+
+| Item | Status |
+|---|---|
+| M1 Auth and profile | Done |
+| M2 Commerce API | Done |
+| M3 MCP server | Done. Tested with the official MCP TypeScript client and against the live `/mcp` endpoint with raw JSON-RPC. |
+| M4 Genie agent | Done |
+| M5 Guardrails in code | Done |
+| M6 Evals | Done, 40/40 (see Results) |
+| G1 Streaming and tool trace | Done |
+| G2 Preference memory | Basic: the `order_history` tool and "my usual" requests work, but are not covered by the eval |
+| G3 Live tracking pushed into chat | Done |
+| Bonus: voice, Hinglish, time-of-day suggestions | Done (voice uses the browser Web Speech API: Chrome or Edge) |
+| Bonus: group orders, weather suggestions | Not built |
+| Known gaps | Static bearer tokens (no OAuth for MCP clients), free-tier LLM rate limits, delivery within one city only |
+
+## AI usage log
+
+I used Claude (Anthropic) as a pair-programming assistant throughout this project.
+
+- **What Claude did:** proposed the architecture, wrote most of the first version of the code (commerce layer, MCP server, agent loop, UI, eval harness, tests), and suggested fixes when things broke.
+- **What I did:** read the brief and dataset, chose the stack and hosting, created the Gemini, Neon and Vercel accounts and keys, ran and tested everything locally and live, reported errors, ran the evals, and decided between fixes (for example, adding a named substitute instead of asking, for dishes a city does not have).
+- **Problems we hit and how they were found:** the chat returned 401 after login because dev routes had separate databases (found in the browser); Gemini model names and thought signatures broke tool calls (found with `scripts/llmcheck.ts`); free-tier 429 errors distorted the first eval run; the eval touched the live database and crashed on a network error (found in my run log); intents #15 and #29 failed on a dish a city does not have (see "One eval failure").
+- **In the app itself:** Genie uses Gemini free-tier models through their OpenAI-compatible endpoint; all safety rules run in server code, not in the model.
