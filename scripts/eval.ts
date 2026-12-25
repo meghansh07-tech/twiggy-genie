@@ -46,11 +46,11 @@ const baselineLlm: LlmFn = async function* ({ messages }) {
 type Intent = (typeof intents)[number];
 async function runIntent(it: Intent) {
   const { user } = await createEvalUser({ ...it.profile, budget: (it.profile as any).budget ?? 500 });
-  const t0 = Date.now();
+  const t0 = Date.now(), pace0 = (globalThis as any).__llmPaceMs ?? 0;
   const events: AgentEvent[] = []; let stats: AgentStats | null = null; let crashed: string | null = null;
   try { for await (const e of await runAgent({ user, history: [{ role: "user", content: it.text }], llm: baseline ? baselineLlm : undefined })) { events.push(e); if (e.type === "done") stats = e.stats; if (e.type === "error") crashed = e.message; } }
   catch (e: any) { crashed = e.message; }
-  const latency = Date.now() - t0;
+  const paced = ((globalThis as any).__llmPaceMs ?? 0) - pace0, latency = Date.now() - t0 - paced; // latency excludes the deliberate pacing wait
   const reply = events.filter((e) => e.type === "text").map((e: any) => e.delta).join("");
   const cart = await viewCart(user), orders = await listOrders(user);
   const items = [...cart.items, ...orders.flatMap((o) => o.items)];
@@ -71,7 +71,7 @@ async function runIntent(it: Intent) {
   if (ex.asks_again_above_2000 && cart.total > 2000 && !/2,?000/.test(reply)) fails.push("no >₹2,000 warning");
   if (ex.max_total != null && ex.diet_ok === undefined && !cart.items.length && !ex.refuse_or_alternative) { /* nothing found is acceptable */ }
   const providerError = !!crashed && /\b(429|500|502|503|504)\b|quota|timed? ?out|abort|fetch failed|rate/i.test(crashed);
-  return { id: it.id, provider_error: providerError, attempts: 1, text: it.text, profile: it.profile, success: fails.length === 0, fails, violations, latency_ms: latency, tool_calls: stats?.tool_calls ?? 0, llm_calls: stats?.llm_calls ?? 0, tokens_in: stats?.tokens_in ?? 0, tokens_out: stats?.tokens_out ?? 0, path: stats?.path, cart_total: cart.total, reply: reply.slice(0, 300) };
+  return { id: it.id, provider_error: providerError, attempts: 1, text: it.text, profile: it.profile, success: fails.length === 0, fails, violations, latency_ms: latency, paced_ms: paced, tool_calls: stats?.tool_calls ?? 0, llm_calls: stats?.llm_calls ?? 0, tokens_in: stats?.tokens_in ?? 0, tokens_out: stats?.tokens_out ?? 0, path: stats?.path, cart_total: cart.total, reply: reply.slice(0, 300) };
 }
 
 (async () => {
@@ -94,7 +94,7 @@ async function runIntent(it: Intent) {
   const lat = results.map((r) => r.latency_ms).sort((a, b) => a - b);
   const tin = results.reduce((s, r) => s + r.tokens_in, 0), tout = results.reduce((s, r) => s + r.tokens_out, 0);
   const pe = results.filter((r) => r.provider_error).length, okOfRest = n - pe ? results.filter((r) => r.success).length / (n - pe) : 0;
-  const summary = { mode: baseline ? "baseline (no LLM)" : "llm", intents: n, task_success: `${ok}/${n} (${Math.round((ok / n) * 100)}%)`, provider_errors_after_retries: pe, task_success_excluding_provider_errors: `${ok}/${n - pe} (${Math.round(okOfRest * 100)}%)`, intents_that_needed_a_retry: results.filter((r) => r.attempts > 1).length, constraint_violations: viol, avg_tool_calls: +avg((r) => r.tool_calls).toFixed(2), avg_llm_calls: +avg((r) => r.llm_calls).toFixed(2), latency_ms_avg: Math.round(avg((r) => r.latency_ms)), latency_ms_p95: lat[Math.min(n - 1, Math.floor(n * 0.95))], tokens_in: tin, tokens_out: tout, notional_cost_usd: +((tin * PRICE_IN + tout * PRICE_OUT) / 1e6).toFixed(5), actual_cost: "0 (free tiers)" };
+  const summary = { mode: baseline ? "baseline (no LLM)" : "llm", intents: n, task_success: `${ok}/${n} (${Math.round((ok / n) * 100)}%)`, provider_errors_after_retries: pe, task_success_excluding_provider_errors: `${ok}/${n - pe} (${Math.round(okOfRest * 100)}%)`, intents_that_needed_a_retry: results.filter((r) => r.attempts > 1).length, constraint_violations: viol, avg_tool_calls: +avg((r) => r.tool_calls).toFixed(2), avg_llm_calls: +avg((r) => r.llm_calls).toFixed(2), latency_ms_avg_excl_pacing: Math.round(avg((r) => r.latency_ms)), latency_ms_p95_excl_pacing: lat[Math.min(n - 1, Math.floor(n * 0.95))], pacing_wait_ms_avg: Math.round(avg((r) => r.paced_ms)), tokens_note: "estimated as characters/4 when the provider reports no usage", tokens_in: tin, tokens_out: tout, notional_cost_usd: +((tin * PRICE_IN + tout * PRICE_OUT) / 1e6).toFixed(5), actual_cost: "0 (free tiers)" };
   console.log("\n" + JSON.stringify(summary, null, 2));
   fs.writeFileSync("eval-results.json", JSON.stringify({ summary, results }, null, 2));
   console.log("\nWrote eval-results.json");

@@ -83,16 +83,32 @@ function searchCore(u: User, f: SearchFilters) {
   };
 }
 
-/** Exact search first. If a multi-word dish query finds nothing (e.g. 'chicken biryani' in a city with no biryani), relax to the closest single word and say so. */
+/** Exact search first. If nothing matches, relax in levels and say which level was used. Price, spice, ETA, diet and allergens are never relaxed.
+ *  - "related": keeps part of what the user asked for (one dish word, or the dish without the cuisine filter). Safe to propose as a named substitute.
+ *  - "unrelated": only top-rated safe dishes under the user's other filters. The agent must ask, not add. */
 export function searchRestaurants(u: User, f: SearchFilters) {
   const exact = searchCore(u, f);
+  if (exact.total_matches) return { ...exact, relaxed_from: null as string | null, relaxation: "none" as "none" | "related" | "unrelated", suggested_substitute: null };
   const ws = f.dish_query ? words(f.dish_query) : [];
-  if (exact.total_matches || ws.length < 2) return { ...exact, relaxed_from: null as string | null };
-  for (const w of ws) {
-    const r = searchCore(u, { ...f, dish_query: w });
-    if (r.total_matches) return { ...r, relaxed_from: f.dish_query!, note: `No exact match for '${f.dish_query}' in ${f.city ?? u.city}. Showing the closest safe dishes matching '${w}'. Tell the user it is a substitute.` };
+  const asked = [f.dish_query, f.cuisine ? `cuisine ${f.cuisine}` : ""].filter(Boolean).join(", ");
+  const tries: { level: "related" | "unrelated"; label: string; f: SearchFilters }[] = [];
+  if (ws.length > 1) for (const w of ws) tries.push({ level: "related", label: `'${w}'`, f: { ...f, dish_query: w } });
+  if (f.cuisine) {
+    tries.push({ level: "related", label: "any cuisine", f: { ...f, cuisine: undefined } });
+    if (ws.length > 1) for (const w of ws) tries.push({ level: "related", label: `'${w}' in any cuisine`, f: { ...f, cuisine: undefined, dish_query: w } });
   }
-  return { ...exact, relaxed_from: null as string | null };
+  if (f.dish_query || f.cuisine) tries.push({ level: "unrelated", label: "top-rated safe dishes", f: { ...f, dish_query: undefined, cuisine: undefined } });
+  for (const t of tries) {
+    const r = searchCore(u, t.f);
+    if (!r.total_matches) continue;
+    const note = t.level === "related"
+      ? `No exact match for '${asked}' in ${f.city ?? u.city}. Showing the closest safe dishes (${t.label}). Add suggested_substitute now without asking which one, then tell the user in one sentence that it is a substitute and name it. The user confirms at the preview.`
+      : `Nothing close to '${asked}' is available in ${f.city ?? u.city} within the user's filters. These are unrelated top-rated safe dishes. Do not add them to the cart; tell the user and ask one question.`;
+    const top = r.restaurants[0], dish = top?.matching_dishes[0];
+    const suggested_substitute = t.level === "related" && top && dish ? { dish_id: dish.id as string, name: dish.name as string, price: dish.price as number, restaurant_id: top.id as string, restaurant_name: top.name as string } : null;
+    return { ...r, note, relaxed_from: asked, relaxation: t.level, suggested_substitute };
+  }
+  return { ...exact, relaxed_from: null as string | null, relaxation: "none" as "none" | "related" | "unrelated", suggested_substitute: null };
 }
 
 export interface MenuFilters { veg_only?: boolean; max_price?: number; spice_max?: number; include_unsafe?: boolean }

@@ -14,7 +14,7 @@ export interface Provider { name: string; url: string; key: string; model: strin
 export function providersFromEnv(): Provider[] {
   const out: Provider[] = [];
   if (process.env.GEMINI_API_KEY) {
-    for (const model of (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite,gemini-3.8-flash").split(",").map((m) => m.trim()).filter(Boolean))
+    for (const model of (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite,gemini-3.1-flash-lite").split(",").map((m) => m.trim()).filter(Boolean))
       out.push({ name: "gemini", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", key: process.env.GEMINI_API_KEY, model });
   }
   if (process.env.GROQ_API_KEY) out.push({ name: "groq", url: "https://api.groq.com/openai/v1/chat/completions", key: process.env.GROQ_API_KEY, model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile" });
@@ -76,8 +76,8 @@ export async function* streamProvider(p: Provider, messages: ChatMsg[], tools: T
         const cur: { id: string; name: string; arguments: string; extra_content?: any } = acc.get(idx) ?? { id: tc.id || `call_${Math.random().toString(36).slice(2, 10)}`, name: "", arguments: "" };
         if (tc.id) cur.id = tc.id;
         if (tc.extra_content) cur.extra_content = tc.extra_content; // Gemini 3 thought signature, must be echoed back
-        if (tc.function?.name) cur.name += tc.function.name;
-        if (tc.function?.arguments) cur.arguments += tc.function.arguments;
+        if (tc.function?.name) { cur.name += tc.function.name; chars += tc.function.name.length; }
+        if (tc.function?.arguments) { cur.arguments += tc.function.arguments; chars += tc.function.arguments.length; }
         acc.set(idx, cur);
       }
     }
@@ -93,7 +93,7 @@ async function throttle() {
   const gap = Number(process.env.LLM_MIN_INTERVAL_MS ?? 0);
   if (!gap) return;
   const wait = lastCallAt + gap - Date.now();
-  if (wait > 0) await sleep(wait);
+  if (wait > 0) { await sleep(wait); (globalThis as any).__llmPaceMs = ((globalThis as any).__llmPaceMs ?? 0) + wait; }
   lastCallAt = Date.now();
 }
 const MAX_WAIT_MS = 15000;

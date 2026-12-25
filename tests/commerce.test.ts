@@ -167,7 +167,7 @@ describe("prompt injection hygiene", () => {
 describe("graceful search relaxation", () => {
   it("relaxes 'chicken biryani' to chicken dishes where no biryani exists, and says so", async () => {
     const u = await mk("nonveg", [], "Delhi");
-    expect(searchRestaurants(u, { dish_query: "biryani" }).total_matches).toBe(0);
+    expect((searchRestaurants(u, { dish_query: "biryani" }) as any).relaxation).toBe("unrelated"); // nothing close: agent must ask, not add
     const r = searchRestaurants(u, { dish_query: "chicken biryani" }) as any;
     expect(r.relaxed_from).toBe("chicken biryani");
     expect(r.total_matches).toBeGreaterThan(0);
@@ -176,5 +176,45 @@ describe("graceful search relaxation", () => {
   it("does not relax when an exact match exists", async () => {
     const u = await mk("nonveg", [], "Hyderabad");
     expect((searchRestaurants(u, { dish_query: "chicken biryani" }) as any).relaxed_from).toBeNull();
+  });
+});
+
+import { databaseUrl } from "@/lib/db";
+describe("database url discovery", () => {
+  it("prefers DATABASE_URL, then POSTGRES_URL, then any prefixed pooled variable, never the unpooled one", () => {
+    expect(databaseUrl({ DATABASE_URL: "a", POSTGRES_URL: "b" })).toBe("a");
+    expect(databaseUrl({ POSTGRES_URL: "b" })).toBe("b");
+    expect(databaseUrl({ STORAGE_DATABASE_URL_UNPOOLED: "x", STORAGE_DATABASE_URL: "c" })).toBe("c");
+    expect(databaseUrl({ STORAGE_DATABASE_URL_UNPOOLED: "x" })).toBeUndefined();
+    expect(databaseUrl({})).toBeUndefined();
+  });
+  it("relaxes through the cuisine filter too (no Biryani restaurants in Delhi)", async () => {
+    const u = await mk("nonveg", [], "Delhi");
+    const r = searchRestaurants(u, { cuisine: "Biryani", dish_query: "chicken biryani" }) as any;
+    expect(r.relaxation).toBe("related");
+    expect(r.total_matches).toBeGreaterThan(0);
+    expect(r.restaurants[0].matching_dishes.some((d: any) => /chicken/i.test(d.name))).toBe(true);
+  });
+  it("never relaxes price or safety: unrelated fallback stays safe and within budget", async () => {
+    const u = await mk("nonveg", ["shellfish"], "Chennai");
+    const r = searchRestaurants(u, { dish_query: "prawn curry", max_price: 300 }) as any;
+    expect(["unrelated", "related"]).toContain(r.relaxation);
+    for (const x of r.restaurants) for (const d of x.matching_dishes) { expect(d.price).toBeLessThanOrEqual(300); expect(d.allergens).not.toContain("shellfish"); }
+    if (r.relaxation === "unrelated") expect(r.note).toMatch(/Do not add/);
+  });
+  it("reports relaxation none for exact matches", async () => {
+    const u = await mk("nonveg", [], "Hyderabad");
+    expect((searchRestaurants(u, { dish_query: "chicken biryani" }) as any).relaxation).toBe("none");
+  });
+  it("hands over exactly one safe substitute for related relaxation, and none otherwise", async () => {
+    const u = await mk("nonveg", ["dairy"], "Pune");
+    const r = searchRestaurants(u, { dish_query: "chicken biryani" }) as any;
+    expect(r.relaxation).toBe("related");
+    expect(r.suggested_substitute).toBeTruthy();
+    const d = dishes.find((x) => x.id === r.suggested_substitute.dish_id)!;
+    expect(checkDish(u, d).ok).toBe(true);
+    expect(restaurantById.get(d.restaurant_id)!.is_open).toBe(true);
+    expect((searchRestaurants(u, { dish_query: "biryani" }) as any).suggested_substitute).toBeNull(); // unrelated: must ask, not add
+    expect((searchRestaurants(await mk("nonveg", [], "Hyderabad"), { dish_query: "chicken biryani" }) as any).suggested_substitute).toBeNull();
   });
 });

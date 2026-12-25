@@ -33,7 +33,7 @@ export const TOOLS: ToolDef[] = [
       max_eta_minutes: z.number().optional().describe("Max delivery time in minutes"), spice_min: z.number().min(1).max(5).optional(), spice_max: z.number().min(1).max(5).optional(),
       include_closed: z.boolean().optional(), limit: z.number().min(1).max(20).optional(),
     },
-    output: { total_matches: z.number(), restaurants: z.array(restS.extend({ eta_minutes: z.number(), matching_dish_count: z.number(), matching_dishes: z.array(dishS) })), note: z.string(), relaxed_from: z.string().nullable().optional().describe("Set when no exact match existed and the results are the closest alternatives") },
+    output: { total_matches: z.number(), restaurants: z.array(restS.extend({ eta_minutes: z.number(), matching_dish_count: z.number(), matching_dishes: z.array(dishS) })), note: z.string(), relaxed_from: z.string().nullable().optional().describe("Set when no exact match existed and the results are alternatives"), relaxation: z.enum(["none", "related", "unrelated"]).optional().describe("related = closest substitute, add suggested_substitute; unrelated = ask the user first, do not add"), suggested_substitute: z.object({ dish_id: z.string(), name: z.string(), price: z.number(), restaurant_id: z.string(), restaurant_name: z.string() }).nullable().optional().describe("Only for relaxation=related: the one dish to add as a named substitute") },
     run: async (u, a) => searchRestaurants(u, a),
   },
   {

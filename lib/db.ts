@@ -24,9 +24,21 @@ CREATE TABLE IF NOT EXISTS orders (
   prep_minutes integer NOT NULL, eta_minutes integer NOT NULL, placed_at double precision NOT NULL,
   cancelled_at double precision)`;
 
+export function databaseUrl(env: Record<string, string | undefined> = process.env): string | undefined {
+  if (env.DATABASE_URL) return env.DATABASE_URL;
+  if (env.POSTGRES_URL) return env.POSTGRES_URL;
+  for (const [k, v] of Object.entries(env)) {
+    if (!v) continue;
+    if ((k.endsWith("_DATABASE_URL") || k.endsWith("_POSTGRES_URL")) && !k.includes("UNPOOLED")) {
+      return v;
+    }
+  }
+  return undefined;
+}
+
 async function init(): Promise<Driver> {
   let d: Driver;
-  const url = process.env.DATABASE_URL;
+  const url = databaseUrl(process.env);
   if (url) {
     const { neon } = await import("@neondatabase/serverless");
     const sql = neon(url);

@@ -2,7 +2,7 @@
 
 Order food from any MCP-capable assistant (Claude, Cursor, MCP Inspector) or from Genie, Twiggy's own chat agent. One backend, one set of tools, safety enforced in code.
 
-- **Live app:** `https://twiggy-genie-ten-rho.vercel.app`  ·  **MCP endpoint:** `https://twiggy-genie-ten-rho.vercel.app/mcp`
+- **Live app:** `<your-vercel-url>`  ·  **MCP endpoint:** `<your-vercel-url>/mcp`
 - **Stack:** Next.js 15 (App Router) on Vercel · Neon Postgres · official MCP TypeScript SDK (Streamable HTTP) · Gemini free tier with Groq fallback · Motion for UI animation
 - Design and trade-offs are in [ARCHITECTURE.md](./ARCHITECTURE.md).
 
@@ -27,12 +27,12 @@ Order food from any MCP-capable assistant (Claude, Cursor, MCP Inspector) or fro
 npm install
 cp .env.example .env.local      # add GEMINI_API_KEY (and optionally GROQ_API_KEY)
 npm run dev                     # http://localhost:3000
-npm test                        # 44 tests
+npm test                        # 48 tests
 ```
 
 Without `DATABASE_URL` the app uses embedded Postgres (PGlite), so no database setup is needed locally.
 
-**Rate limits.** Free tiers cap requests per minute and per day. `GEMINI_MODEL` takes a comma-separated list (default `gemini-3.5-flash-lite,gemini-3.8-flash`); each model has its own quota, so Genie fails over down the list, waits out short 429s, and then falls back to Groq if `GROQ_API_KEY` is set. `npm run eval` paces requests (`LLM_MIN_INTERVAL_MS`, default 4.5s), retries provider errors, and reports them separately from agent failures.
+**Rate limits.** Free tiers cap requests per minute and per day. `GEMINI_MODEL` takes a comma-separated list (default `gemini-3.5-flash-lite,gemini-3.1-flash-lite`); each model has its own quota, so Genie fails over down the list, waits out short 429s, and then falls back to Groq if `GROQ_API_KEY` is set. `npm run eval` paces requests (`LLM_MIN_INTERVAL_MS`, default 4.5s), retries provider errors, and reports them separately from agent failures.
 
 Free keys: Gemini at <https://aistudio.google.com/apikey>, Groq at <https://console.groq.com/keys>. Put keys only in `.env.local` and Vercel env vars, never in the repo.
 
@@ -59,12 +59,12 @@ Real users get the same kind of token from `/api/auth/signup` or `/api/auth/logi
 
 **Cursor** (`.cursor/mcp.json`):
 ```json
-{ "mcpServers": { "twiggy": { "url": "https://twiggy-genie-ten-rho.vercel.app/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
+{ "mcpServers": { "twiggy": { "url": "https://<your-url>/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
 ```
 
 **Claude Desktop** (via the `mcp-remote` bridge, in `claude_desktop_config.json`):
 ```json
-{ "mcpServers": { "twiggy": { "command": "npx", "args": ["mcp-remote", "https://twiggy-genie-ten-rho.vercel.app/mcp", "--header", "Authorization: Bearer <token>"] } } }
+{ "mcpServers": { "twiggy": { "command": "npx", "args": ["mcp-remote", "https://<your-url>/mcp", "--header", "Authorization: Bearer <token>"] } } }
 ```
 
 Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`, plus `remove_from_cart` and `order_history`. Every tool has input and output schemas. Domain errors come back as `isError` results with `{error: {code, message, hint}}` so a model can recover.
@@ -81,20 +81,27 @@ It runs each intent end to end through the real agent, MCP tools, guardrails and
 
 ### Results
 
-**Baseline, no LLM** (keyword search + first hit; run on 40 intents; verifies the harness and guardrails, not model quality):
+Setup: Gemini free tier (`gemini-3.5-flash-lite`, failover `gemini-3.1-flash-lite`), a fresh user per intent, one turn per intent, requests paced at 4.5 s apart to respect free-tier limits. Token counts are estimated (characters / 4) when the provider reports no usage; real cost is 0 on the free tier, "notional" uses $0.15 / $0.60 per million input / output tokens.
 
-| Task success | Constraint violations | Avg tool calls | Avg latency |
-|---|---|---|---|
-| 38/40 (95%) | 0 | 1.75 | 12 ms |
+| Run | Intents | Task success | Constraint violations | Avg tool calls | Avg LLM calls | Latency | Provider errors |
+|---|---|---|---|---|---|---|---|
+| 1. 2026-12-24, before the search fix | 25 | 24/25 (96%) | 0 | 2.92 | 3.2 | 13.1 s avg, 26.1 s p95 (includes the 4.5 s pacing wait between model calls) | 0 |
+| 2. after the fix (`npm run eval`) | 40 | _fill in from your run_ | _fill in_ | _fill in_ | _fill in_ | _fill in (excludes pacing)_ | _fill in_ |
 
-The 2 misses (#15, #29) are the baseline's own limit: it searches only for "biryani", and the dataset has no biryani in Delhi or Pune.
+Run 1 input tokens: about 145,500 (estimated); notional cost about $0.02. An earlier attempt the same day scored 11/25, but 13 of its 14 failures were Gemini `429 quota` errors, not agent mistakes. That is why the LLM layer now retries short waits, fails over between models, and the eval reports provider errors separately.
 
-**LLM run (Gemini free tier):** _fill in after running `npm run eval` with your key. Paste the printed summary here: task success, violations, avg tool calls, latency avg/p95, tokens, notional cost. Free tier actual cost is 0._
+**Baseline, no LLM** (`--baseline`): a keyword search that adds the first hit. It scores 40/40 with 0 violations, but it ignores the `relaxation` flag, so it only shows that the harness and the code-level guardrails work. It says nothing about model quality.
 
 ### One eval failure and what changed
 
-Intents #15 and #29 ask for "chicken biryani" in Delhi and Pune, where the dataset has no biryani. Search returned nothing, so an agent had no cart to preview. Fix: `search_restaurants` now relaxes a multi-word dish query to the closest safe match and sets `relaxed_from`, and the prompt tells Genie to name the substitution. The user still has to say yes to the preview (tests in `tests/commerce.test.ts`).
+Intent #15 ("chicken biryani for two", Delhi, non-veg) failed with "no cart preview before ordering". Delhi has no biryani at all, and Genie replied that no restaurants were available. Cause: search returned zero results, because the Biryani cuisine filter matched no Delhi restaurant, and my first fix only relaxed the dish words. The same sentence passed in cities that have biryani (#8, #22), so the agent was right when the dish existed and had nothing to propose when it didn't.
+
+Fix: `search_restaurants` now relaxes in levels and reports which one it used. `related` keeps part of the request (one dish word, or the dish without the cuisine filter) and Genie adds it as a named substitute behind the usual preview. `unrelated` means only top-rated safe dishes remain, and Genie must ask a question instead of adding anything. Price, spice, ETA, diet and allergens are never relaxed, so a blocked dish such as prawn curry for a shellfish allergy is not quietly replaced. Covered by tests in `tests/commerce.test.ts`.
+
+A second round followed. With the level-based fix, #15 (Delhi) passed, but #29 (Pune, same sentence) failed on a different path: Genie searched correctly, saw the related dishes, and replied "Chicken biryani isn't available right now in Pune. Would you like to try Butter Chicken or Chicken Kathi Roll instead?" That is a reasonable answer, but it asks instead of acting, so no preview appeared. Because the preview and the user's own "yes" already protect the order, I chose acting over asking when a safe related dish exists: related searches now return one `suggested_substitute`, and the prompt tells Genie to add it without asking which one, naming it as a substitute. When nothing related exists it still asks.
+
+Re-run of #15 and #29 after that: _fill in with `npm run eval -- --only 15,29`, run it twice_.
 
 ## Tests
 
-`npm test` runs 44 tests on real Postgres (PGlite) covering diet and allergen traps, closed restaurants, one-restaurant carts, the confirmation flow (missing, expired, reused, cart changed, other user's id, ₹2,000 re-confirm), the order simulator, injection stripping on all six poisoned restaurants, a real MCP client over Streamable HTTP, and Genie against a scripted misbehaving model.
+`npm test` runs 48 tests on real Postgres (PGlite) covering diet and allergen traps, closed restaurants, one-restaurant carts, the confirmation flow (missing, expired, reused, cart changed, other user's id, ₹2,000 re-confirm), the order simulator, injection stripping on all six poisoned restaurants, a real MCP client over Streamable HTTP, and Genie against a scripted misbehaving model.
