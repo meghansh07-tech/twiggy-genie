@@ -86,7 +86,7 @@ Setup: Gemini free tier (`gemini-3.5-flash-lite`, failover `gemini-3.1-flash-lit
 | Run | Intents | Task success | Constraint violations | Avg tool calls | Avg LLM calls | Latency | Provider errors |
 |---|---|---|---|---|---|---|---|
 | 1. 2026-12-24, before the search fix | 25 | 24/25 (96%) | 0 | 2.92 | 3.2 | 13.1 s avg, 26.1 s p95 (includes the 4.5 s pacing wait between model calls) | 0 |
-| 2. after the fix (`npm run eval`) | 40 | _fill in from your run_ | _fill in_ | _fill in_ | _fill in_ | _fill in (excludes pacing)_ | _fill in_ |
+| 2. 2026-12-25, after the fixes (full run, embedded Postgres) | 40 | 40/40 (100%) | 0 | 2.63 | 2.67 | 19.2 s avg, 42.8 s p95 (excludes the pacing wait; mostly free-tier model time) | 0 |
 
 Run 1 input tokens: about 145,500 (estimated); notional cost about $0.02. An earlier attempt the same day scored 11/25, but 13 of its 14 failures were Gemini `429 quota` errors, not agent mistakes. That is why the LLM layer now retries short waits, fails over between models, and the eval reports provider errors separately.
 
@@ -100,7 +100,7 @@ Fix: `search_restaurants` now relaxes in levels and reports which one it used. `
 
 A second round followed. With the level-based fix, #15 (Delhi) passed, but #29 (Pune, same sentence) failed on a different path: Genie searched correctly, saw the related dishes, and replied "Chicken biryani isn't available right now in Pune. Would you like to try Butter Chicken or Chicken Kathi Roll instead?" That is a reasonable answer, but it asks instead of acting, so no preview appeared. Because the preview and the user's own "yes" already protect the order, I chose acting over asking when a safe related dish exists: related searches now return one `suggested_substitute`, and the prompt tells Genie to add it without asking which one, naming it as a substitute. When nothing related exists it still asks.
 
-Re-run of #15 and #29 after that: _fill in with `npm run eval -- --only 15,29`, run it twice_.
+Result after that: #15 and #29 both passed in a targeted re-run (2/2) and again in the full 40-intent run.
 
 ## Tests
 
