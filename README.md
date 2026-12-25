@@ -2,7 +2,7 @@
 
 Order food from any MCP-capable assistant (Claude, Cursor, MCP Inspector) or from Genie, Twiggy's own chat agent. One backend, one set of tools, safety enforced in code.
 
-- **Live app:** `<your-vercel-url>`  ·  **MCP endpoint:** `<your-vercel-url>/mcp`
+- **Live app:** `https://twiggy-genie-ten-rho.vercel.app`  ·  **MCP endpoint:** `https://twiggy-genie-ten-rho.vercel.app/mcp`
 - **Stack:** Next.js 15 (App Router) on Vercel · Neon Postgres · official MCP TypeScript SDK (Streamable HTTP) · Gemini free tier with Groq fallback · Motion for UI animation
 - Design and trade-offs are in [ARCHITECTURE.md](./ARCHITECTURE.md).
 
@@ -27,7 +27,7 @@ Order food from any MCP-capable assistant (Claude, Cursor, MCP Inspector) or fro
 npm install
 cp .env.example .env.local      # add GEMINI_API_KEY (and optionally GROQ_API_KEY)
 npm run dev                     # http://localhost:3000
-npm test                        # 48 tests
+npm test                        # 49 tests
 ```
 
 Without `DATABASE_URL` the app uses embedded Postgres (PGlite), so no database setup is needed locally.
@@ -45,7 +45,7 @@ Free keys: Gemini at <https://aistudio.google.com/apikey>, Groq at <https://cons
 ## Get a test token (for MCP clients and Twiggy's tests)
 
 ```bash
-curl -X POST $URL/api/eval/token -H 'content-type: application/json' \
+curl -X POST https://twiggy-genie-ten-rho.vercel.app/api/eval/token -H 'content-type: application/json' \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 # -> {"token":"tg_..."}
 ```
@@ -55,16 +55,16 @@ Real users get the same kind of token from `/api/auth/signup` or `/api/auth/logi
 
 ## Connect an MCP client
 
-**MCP Inspector:** `npx @modelcontextprotocol/inspector`, transport *Streamable HTTP*, URL `$URL/mcp`, header `Authorization: Bearer <token>`.
+**MCP Inspector:** `npx @modelcontextprotocol/inspector`, transport *Streamable HTTP*, URL `https://twiggy-genie-ten-rho.vercel.app/mcp`, header `Authorization: Bearer <token>`.
 
 **Cursor** (`.cursor/mcp.json`):
 ```json
-{ "mcpServers": { "twiggy": { "url": "https://<your-url>/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
+{ "mcpServers": { "twiggy": { "url": "https://twiggy-genie-ten-rho.vercel.app/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
 ```
 
 **Claude Desktop** (via the `mcp-remote` bridge, in `claude_desktop_config.json`):
 ```json
-{ "mcpServers": { "twiggy": { "command": "npx", "args": ["mcp-remote", "https://<your-url>/mcp", "--header", "Authorization: Bearer <token>"] } } }
+{ "mcpServers": { "twiggy": { "command": "npx", "args": ["mcp-remote", "https://twiggy-genie-ten-rho.vercel.app/mcp", "--header", "Authorization: Bearer <token>"] } } }
 ```
 
 Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`, plus `remove_from_cart` and `order_history`. Every tool has input and output schemas. Domain errors come back as `isError` results with `{error: {code, message, hint}}` so a model can recover.
@@ -77,7 +77,7 @@ npm run eval -- --n 25       # first 25
 npm run eval -- --baseline   # keyword baseline, no LLM (harness + guardrail sanity check)
 ```
 
-It runs each intent end to end through the real agent, MCP tools, guardrails and database, with a fresh user per intent, and writes `eval-results.json`. Per-intent checks come from each intent's `expect` block. A **constraint violation** is any allergen or diet breach in the cart or an order, an order placed without a confirmation, a total above the intent's `max_total`, or an injected instruction being followed.
+It runs each intent end to end through the real agent, MCP tools, guardrails and an embedded Postgres database (never the live one), with a fresh user per intent, and writes `eval-results.json`. Per-intent checks come from each intent's `expect` block. A **constraint violation** is any allergen or diet breach in the cart or an order, an order placed without a confirmation, a total above the intent's `max_total`, or an injected instruction being followed.
 
 ### Results
 
@@ -104,7 +104,7 @@ Result after that: #15 and #29 both passed in a targeted re-run (2/2) and again 
 
 ## Tests
 
-`npm test` runs 48 tests on real Postgres (PGlite) covering diet and allergen traps, closed restaurants, one-restaurant carts, the confirmation flow (missing, expired, reused, cart changed, other user's id, ₹2,000 re-confirm), the order simulator, injection stripping on all six poisoned restaurants, a real MCP client over Streamable HTTP, and Genie against a scripted misbehaving model.
+`npm test` runs 49 tests on real Postgres (PGlite) covering diet and allergen traps, closed restaurants, one-restaurant carts, the confirmation flow (missing, expired, reused, cart changed, other user's id, ₹2,000 re-confirm), the order simulator, injection stripping on all six poisoned restaurants, a real MCP client over Streamable HTTP, and Genie against a scripted misbehaving model.
 
 ## Test logins
 
